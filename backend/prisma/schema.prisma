@@ -1,0 +1,183 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  MEMBER
+  GUEST
+}
+
+enum ColumnType {
+  status
+  people
+  date
+  text
+  number
+  checkbox
+  dropdown
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  displayName  String   @map("display_name")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  memberships    Membership[]
+  comments       Comment[]
+  activityLogs   ActivityLog[]
+  ownedWorkspaces Workspace[] @relation("WorkspaceOwner")
+
+  @@map("users")
+}
+
+model Workspace {
+  id        String   @id @default(uuid())
+  name      String
+  ownerId   String   @map("owner_id")
+  owner     User     @relation("WorkspaceOwner", fields: [ownerId], references: [id])
+  createdAt DateTime @default(now()) @map("created_at")
+
+  memberships    Membership[]
+  boards         Board[]
+  pendingInvites PendingInvite[]
+
+  @@map("workspaces")
+}
+
+model Membership {
+  id          String    @id @default(uuid())
+  userId      String    @map("user_id")
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspaceId String    @map("workspace_id")
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  role        Role      @default(MEMBER)
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@unique([userId, workspaceId])
+  @@map("memberships")
+}
+
+model Board {
+  id          String   @id @default(uuid())
+  workspaceId String   @map("workspace_id")
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name        String
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  columns        ColumnDef[]
+  groups         GroupItem[]
+  activityLogs   ActivityLog[]
+  automationRules AutomationRule[]
+
+  @@map("boards")
+}
+
+model ColumnDef {
+  id       String     @id @default(uuid())
+  boardId  String     @map("board_id")
+  board    Board      @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  name     String
+  type     ColumnType
+  config   Json       @default("{}")
+  position Int        @default(0)
+
+  itemValues ItemValue[]
+
+  @@map("column_defs")
+}
+
+model GroupItem {
+  id       String @id @default(uuid())
+  boardId  String @map("board_id")
+  board    Board  @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  name     String
+  position Int    @default(0)
+
+  items Item[]
+
+  @@map("groups")
+}
+
+model Item {
+  id        String    @id @default(uuid())
+  groupId   String    @map("group_id")
+  group     GroupItem @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  name      String
+  position  Int       @default(0)
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  values   ItemValue[]
+  comments Comment[]
+
+  @@map("items")
+}
+
+model ItemValue {
+  id       String    @id @default(uuid())
+  itemId   String    @map("item_id")
+  item     Item      @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  columnId String    @map("column_id")
+  column   ColumnDef @relation(fields: [columnId], references: [id], onDelete: Cascade)
+  value    Json?
+
+  @@unique([itemId, columnId])
+  @@map("item_values")
+}
+
+model Comment {
+  id        String   @id @default(uuid())
+  itemId    String   @map("item_id")
+  item      Item     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id])
+  body      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("comments")
+}
+
+model ActivityLog {
+  id        String   @id @default(uuid())
+  boardId   String   @map("board_id")
+  board     Board    @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id])
+  action    String
+  metadata  Json      @default("{}")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@map("activity_logs")
+}
+
+/// Placeholder invite for an email with no account yet; resolves into a Membership on signup (see flows.md #5).
+model PendingInvite {
+  id          String    @id @default(uuid())
+  email       String
+  workspaceId String    @map("workspace_id")
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  role        Role      @default(MEMBER)
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@unique([email, workspaceId])
+  @@map("pending_invites")
+}
+
+/// MVP automation rules are stored but execution is a log-only stub (see flows.md #3).
+model AutomationRule {
+  id        String   @id @default(uuid())
+  boardId   String   @map("board_id")
+  board     Board    @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  trigger   String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("automation_rules")
+}

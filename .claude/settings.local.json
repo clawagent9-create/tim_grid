@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(find \"/c/Users/triad/OneDrive/Desktop/auto_company\" -iname \"CLAUDE.md\" 2>/dev/null)",
+      "Read(//c/Users/triad/OneDrive/Desktop/auto_company/**)",
+      "Bash(npx prisma *)"
+    ]
+  }
+}
